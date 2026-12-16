@@ -1,0 +1,12 @@
+# Yocto build files for Linux distribution
+
+linux/build/downloads
+linux/build/sstate-cache
+linux/build/cache
+linux/build/conf/conf-notes.txt
+linux/build/conf/conf-summary.txt
+linux/build/conf/templateconf.cfg
+linux/build/tmp-glibc
+linux/build/bitbake-cookerdaemon.log
+linux/build/bitbake.lock
+linux/build/bitbake.sock

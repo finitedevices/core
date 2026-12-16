@@ -1,0 +1,8 @@
+[submodule "linux/poky"]
+	path = linux/poky
+	url = https://git.yoctoproject.org/poky.git
+	branch = scarthgap
+[submodule "linux/meta-raspberrypi"]
+	path = linux/meta-raspberrypi
+	url = https://github.com/agherzan/meta-raspberrypi.git
+	branch = scarthgap
