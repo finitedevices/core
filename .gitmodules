@@ -1,8 +1,12 @@
-[submodule "linux/poky"]
-	path = linux/poky
-	url = https://git.yoctoproject.org/poky.git
-	branch = scarthgap
+[submodule "linux/bitbake"]
+	path = linux/bitbake
+	url = https://git.openembedded.org/bitbake.git
+	branch = yocto-6.0.5
+[submodule "linux/openembedded-core"]
+	path = linux/openembedded-core
+	url = https://git.openembedded.org/openembedded-core
+	branch = yocto-6.0
 [submodule "linux/meta-raspberrypi"]
 	path = linux/meta-raspberrypi
 	url = https://github.com/agherzan/meta-raspberrypi.git
-	branch = scarthgap
+	branch = wrynose

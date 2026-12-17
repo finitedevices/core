@@ -3,7 +3,7 @@ LICENSE = "CLOSED"
 
 SRC_URI = "file://blink"
 
-S = "${WORKDIR}"
+S = "${WORKDIR}/files"
 
 inherit update-rc.d
 
