@@ -7,7 +7,6 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=2b6d84baa4475b629a996c9ed1e4a4d0"
 SRC_URI = "git://github.com/hishizuka/memory-lcd-drm.git;protocol=https;branch=master"
 SRCREV = "3b23cb9861ec6271898f3012a1a3a407c508ac4a"
 
-S = "${WORKDIR}/git"
 B = "${WORKDIR}/build"
 
 inherit module
