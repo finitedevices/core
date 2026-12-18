@@ -1,7 +1,7 @@
 SUMMARY = "ACT LED blink demo"
 LICENSE = "CLOSED"
 
-SRC_URI = "file://blink"
+SRC_URI = "file://blink.sh"
 
 inherit update-rc.d
 
@@ -10,9 +10,5 @@ INITSCRIPT_PARAMS = "start 01 S ."
 
 do_install() {
     install -d ${D}${sysconfdir}/init.d
-
-    install -m 755 ${UNPACKDIR}/blink \
-        ${D}${sysconfdir}/init.d/blink
+    install -m 755 ${UNPACKDIR}/blink.sh ${D}${sysconfdir}/init.d/blink
 }
-
-FILES:${PN} += "${sysconfdir}/init.d/blink"
