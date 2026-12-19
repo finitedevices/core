@@ -9,6 +9,7 @@ IMAGE_INSTALL:append = "\
     sudo \
     blink \
     gfxtest \
+    compositor \
     packagegroup-core-buildessential \
     libdrm-tests \
 "

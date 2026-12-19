@@ -10,3 +10,9 @@ linux/build/tmp
 linux/build/bitbake-cookerdaemon.log
 linux/build/bitbake.lock
 linux/build/bitbake.sock
+
+# Compositor build files
+
+compositor/build
+compositor/oe-logs
+compositor/oe-workdir
