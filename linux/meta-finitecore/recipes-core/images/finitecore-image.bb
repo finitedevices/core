@@ -10,6 +10,7 @@ IMAGE_INSTALL:append = "\
     blink \
     gfxtest \
     compositor \
+    font-arimo \
     packagegroup-core-buildessential \
     libdrm-tests \
 "

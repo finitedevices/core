@@ -8,7 +8,7 @@
 
 Status init_displays() {
     if (SDL_Init(SDL_INIT_VIDEO)) {
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     unsigned int width = 400;
@@ -24,13 +24,13 @@ Status init_displays() {
     );
 
     if (!sdl_window) {
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     SDL_Renderer* sdl_renderer = SDL_CreateRenderer(sdl_window, -1, SDL_RENDERER_ACCELERATED);
 
     if (!sdl_renderer) {
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
@@ -44,7 +44,7 @@ Status init_displays() {
     );
 
     if (!sdl_texture) {
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     uint32_t* fb = calloc((size_t)width * (size_t)height, sizeof(uint32_t));

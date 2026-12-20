@@ -6,6 +6,8 @@ project(core-compositor
 )
 
 include(GNUInstallDirs)
+find_package(Freetype REQUIRED)
+find_package(ICU REQUIRED COMPONENTS uc)
 
 file(GLOB SOURCES
     src/*.h
@@ -13,6 +15,9 @@ file(GLOB SOURCES
 )
 
 add_executable(core-compositor ${SOURCES})
+
+target_link_libraries(core-compositor PRIVATE Freetype::Freetype)
+target_link_libraries(core-compositor PRIVATE ICU::uc)
 
 if(CORE_SIM)
     target_compile_definitions(core-compositor PRIVATE CORE_SIM)

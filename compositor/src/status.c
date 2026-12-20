@@ -27,10 +27,13 @@ const char* status_tostr(Status status) {
         case ERR_MEMORY:
             return "out of memory";
 
-        case ERR_DISP_INIT:
-            return "general display initialisation failure";
+        case ERR_INIT:
+            return "general initialisation failure";
+
+        case ERR_OPEN:
+            return "file access error";
 
         default:
-            return "unknown error";
+            return "general error";
     }
 }

@@ -15,7 +15,7 @@ Status init_displays() {
     int fd = open(CORE_DISP_FB, O_RDWR);
 
     if (fd < 0) {
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     struct fb_var_screeninfo vinfo;
@@ -24,13 +24,13 @@ Status init_displays() {
     if (ioctl(fd, FBIOGET_VSCREENINFO, &vinfo) < 0) {
         close(fd);
 
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     if (ioctl(fd, FBIOGET_FSCREENINFO, &finfo) < 0) {
         close(fd);
 
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     unsigned int width = vinfo.xres;
@@ -43,7 +43,7 @@ Status init_displays() {
     if (internal_fb == MAP_FAILED) {
         close(fd);
 
-        return status = ERR_DISP_INIT;
+        return status = ERR_INIT;
     }
 
     uint32_t* fb = calloc((size_t)width * (size_t)height, sizeof(uint32_t));
