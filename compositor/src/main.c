@@ -29,9 +29,19 @@ int main(int argc, char* argv[]) {
         goto shutdown;
     }
 
+    Bitmap display_bitmap;
+
+    create_display_bitmap(&displays[0], &display_bitmap);
+
+    for (unsigned int y = 0; y < displays[0].height; y++) {
+        for (unsigned int x = 0; x < displays[0].width; x++) {
+            set_pixel(&display_bitmap, x, y, WHITE);
+        }
+    }
+
     TextStyle style = {
         .font = malloc(sizeof(FontFace)),
-        .size = 16 * 64
+        .size = 20
     };
 
     if (!style.font) {
@@ -48,7 +58,7 @@ int main(int argc, char* argv[]) {
         goto shutdown;
     }
 
-    if (generate_text_runs(u"Hello, world! Testing 123! שלום, עולם! This is a test!", 54, style, &text_runs) < 0) {
+    if (generate_text_runs(u"Hello, world! Testing! שלום, עולם! This is a test of mixed-direction text! בודק טקסט כלשהו!", 91, style, &text_runs) < 0) {
         print_status("Cannot get text runs");
 
         goto shutdown;
@@ -93,9 +103,9 @@ int main(int argc, char* argv[]) {
     TextRenderingGeometry geometry = {
         .bound_x = 0,
         .bound_y = 0,
-        .bound_width = 100 * 64,
-        .bound_height = 100 * 64,
-        .line_height = 20 * 64,
+        .bound_width = 200,
+        .bound_height = 200,
+        .line_height = 24,
         .direction = TEXT_LTR,
         .initial_x = 0,
         .initial_y = 0
@@ -103,6 +113,12 @@ int main(int argc, char* argv[]) {
 
     if (wrap_text_runs(&text_runs, &geometry, &first_fragment) < 0) {
         print_status("Cannot wrap text runs");
+
+        goto shutdown;
+    }
+
+    if (render_text_fragments(&text_runs, &first_fragment, &display_bitmap, &geometry, TEXT_RENDER_MONOCHROME) < 0) {
+        print_status("Cannot render text");
 
         goto shutdown;
     }
@@ -120,16 +136,6 @@ int main(int argc, char* argv[]) {
         );
 
         current_fragment = current_fragment->next;
-    }
-
-    Bitmap display_bitmap;
-
-    create_display_bitmap(&displays[0], &display_bitmap);
-
-    for (unsigned int y = 16; y < 32; y++) {
-        for (unsigned int x = 16; x < 32; x++) {
-            set_pixel(&display_bitmap, x, y, WHITE);
-        }
     }
 
     Event event;

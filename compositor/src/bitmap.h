@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+#define BLACK 0xFF000000
+#define WHITE 0xFFFFFFFF
+
 typedef struct Bitmap {
     unsigned int width;
     unsigned int height;

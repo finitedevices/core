@@ -12,9 +12,6 @@
 #include "status.h"
 #include "bitmap.h"
 
-#define BLACK 0x00000000
-#define WHITE 0x00FFFFFF
-
 typedef enum {
     DISPLAY_COLOURS_MONO
 } DisplayColours;

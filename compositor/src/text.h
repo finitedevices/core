@@ -8,6 +8,7 @@
 #include FT_FREETYPE_H
 
 #include "status.h"
+#include "bitmap.h"
 
 typedef enum {
     TEXT_LTR,
@@ -20,6 +21,11 @@ typedef enum {
     WBO_SOFT_BREAK_REQ_RESHAPE,
     WBO_HYPHEN_BREAK
 } WordBreakOpportunity;
+
+typedef enum {
+    TEXT_RENDER_MONOCHROME,
+    TEXT_RENDER_GREYSCALE
+} TextRenderMode;
 
 typedef struct FontFace {
     FT_Face ft_face;
@@ -90,5 +96,6 @@ Status shape_text_run(TextRuns* text_runs, size_t index);
 
 Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, TextRenderingFragment* first_fragment);
 void free_text_rendering_fragments(TextRenderingFragment* first_fragment);
+Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_fragment, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode);
 
 #endif
