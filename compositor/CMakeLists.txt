@@ -8,6 +8,7 @@ project(core-compositor
 include(GNUInstallDirs)
 find_package(Freetype REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc)
+find_package(harfbuzz REQUIRED)
 
 file(GLOB SOURCES
     src/*.h
@@ -18,6 +19,7 @@ add_executable(core-compositor ${SOURCES})
 
 target_link_libraries(core-compositor PRIVATE Freetype::Freetype)
 target_link_libraries(core-compositor PRIVATE ICU::uc)
+target_link_libraries(core-compositor PRIVATE harfbuzz::harfbuzz)
 
 if(CORE_SIM)
     target_compile_definitions(core-compositor PRIVATE CORE_SIM)

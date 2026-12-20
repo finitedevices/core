@@ -47,7 +47,7 @@ int main(int argc, char* argv[]) {
 
     TextRuns text_runs;
 
-    if (generate_text_runs(u"Hello, world! مرحبا بالعالم! This is a test!", 44, style, &text_runs) < 0) {
+    if (generate_text_runs(u"Hello, world! שלום, עולם! This is a test!", 41, style, &text_runs) < 0) {
         print_status("Cannot get text runs");
 
         goto shutdown;
@@ -62,7 +62,37 @@ int main(int argc, char* argv[]) {
             run->length,
             run->direction == TEXT_RTL ? "RTL" : "LTR"
         );
+
+        TextGlyphs text_glyphs;
+
+        if (shape_text_run(&text_runs, i, &text_glyphs) < 0) {
+            print_status("Cannot shape text run");
+
+            goto shutdown;
+        }
+
+        for (size_t j = 0; j < text_glyphs.count; j++) {
+            TextGlyph* glyph = &text_glyphs.glyphs[j];
+
+            printf(
+                "%c[glyph %d: %04x (%d) %d %d + %d %d]",
+                glyph->break_opportunity == WBO_SOFT_BREAK ? ':' : ' ',
+                j,
+                text_runs.full_text[glyph->text_index],
+                glyph->index,
+                glyph->x_offset,
+                glyph->y_offset,
+                glyph->x_advance,
+                glyph->y_advance
+            );
+        }
+
+        printf("\n");
+
+        free_text_glyphs(&text_glyphs);
     }
+
+    free_text_runs(&text_runs);
 
     for (unsigned int y = 16; y < 32; y++) {
         for (unsigned int x = 16; x < 32; x++) {

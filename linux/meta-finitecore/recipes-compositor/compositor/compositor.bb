@@ -7,7 +7,7 @@ inherit externalsrc cmake
 EXTERNALSRC = "${COREBASE}/../../compositor"
 EXTERNALSRC_BUILD = "${WORKDIR}/build"
 
-DEPENDS += "freetype icu"
+DEPENDS += "freetype icu harfbuzz"
 
 EXTRA_OECMAKE += " \
     -DCORE_EVENT_NATIVE=1 \
