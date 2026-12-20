@@ -81,7 +81,10 @@ Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns*
         text_runs->runs[i] = (TextRun) {
             .start = start,
             .length = length,
-            .direction = direction == UBIDI_RTL ? TEXT_RTL : TEXT_LTR
+            .glyphs = NULL,
+            .glyph_count = 0,
+            .direction = direction == UBIDI_RTL ? TEXT_RTL : TEXT_LTR,
+            .graphical_length = 0
         };
     }
 
@@ -91,13 +94,25 @@ Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns*
 }
 
 void free_text_runs(TextRuns* text_runs) {
+    if (!text_runs) {
+        return;
+    }
+
+    for (size_t i = 0; i < text_runs->count; i++) {
+        free(text_runs->runs[i].glyphs);
+    }
+
     free(text_runs->runs);
 
     text_runs->runs = NULL;
     text_runs->count = 0;
 }
 
-Status shape_text_run(TextRuns* text_runs, size_t index, TextGlyphs* text_glyphs) {
+Status shape_text_run(TextRuns* text_runs, size_t index) {
+    if (index >= text_runs->count) {
+        return status = ERR_ARG;
+    }
+
     TextRun* text_run = &text_runs->runs[index];
 
     FT_Set_Pixel_Sizes(
@@ -141,16 +156,14 @@ Status shape_text_run(TextRuns* text_runs, size_t index, TextGlyphs* text_glyphs
     hb_glyph_info_t* hb_infos = hb_buffer_get_glyph_infos(hb_buffer, &glyph_count);
     hb_glyph_position_t* hb_positions = hb_buffer_get_glyph_positions(hb_buffer, &glyph_count);
 
-    *text_glyphs = (TextGlyphs) {
-        .glyphs = malloc(sizeof(TextGlyph) * glyph_count),
-        .count = glyph_count
-    };
+    text_run->glyphs = malloc(sizeof(TextGlyph) * glyph_count);
+    text_run->glyph_count = glyph_count;
 
-    if (!text_glyphs->glyphs) {
+    if (!text_run->glyphs) {
         hb_font_destroy(hb_font);
         hb_buffer_destroy(hb_buffer);
 
-        text_runs->count = 0;
+        text_run->glyph_count = 0;
 
         return status = ERR_MEMORY;
     }
@@ -167,7 +180,7 @@ Status shape_text_run(TextRuns* text_runs, size_t index, TextGlyphs* text_glyphs
             break_opportunity = WBO_HYPHEN_BREAK;
         }
 
-        text_glyphs->glyphs[i] = (TextGlyph) {
+        text_run->glyphs[i] = (TextGlyph) {
             .index = hb_infos[i].codepoint,
             .text_index = hb_infos[i].cluster,
             .x_offset = hb_positions[i].x_offset,
@@ -176,6 +189,8 @@ Status shape_text_run(TextRuns* text_runs, size_t index, TextGlyphs* text_glyphs
             .y_advance = hb_positions[i].y_advance,
             .break_opportunity = break_opportunity
         };
+
+        text_run->graphical_length += hb_positions[i].x_advance;
     }
 
     hb_font_destroy(hb_font);
@@ -184,9 +199,120 @@ Status shape_text_run(TextRuns* text_runs, size_t index, TextGlyphs* text_glyphs
     return OK;
 }
 
-void free_text_glyphs(TextGlyphs* text_glyphs) {
-    free(text_glyphs->glyphs);
+Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, TextRenderingFragment* first_fragment) {
+    int x = geometry->initial_x - geometry->bound_x;
+    unsigned int lines = 1;
+    int width = geometry->bound_width;
+    TextRenderingFragment* current_fragment = first_fragment;
+    bool completed_first_fragment = false;
 
-    text_glyphs->glyphs = NULL;
-    text_glyphs->count = 0;
+    first_fragment->next = NULL;
+
+    for (size_t i = 0; i < text_runs->count; i++) {
+        TextRun* text_run = &text_runs->runs[i];
+
+        size_t current_glyph_index = 0;
+
+        while (current_glyph_index < text_run->glyph_count - 1) {
+            size_t last_breakable_index = 0;
+            int last_valid_graphical_length = 0;
+            WordBreakOpportunity current_word_break_strategy = WBO_SOFT_BREAK;
+
+            while (last_valid_graphical_length == 0) {
+                if (text_run->glyph_count == 0) {
+                    break;
+                }
+
+                int current_graphical_length = 0;
+                size_t test_glyph_index = current_glyph_index;
+
+                for (; test_glyph_index < text_run->glyph_count; test_glyph_index++) {
+                    TextGlyph* text_glyph = &text_run->glyphs[test_glyph_index];
+
+                    if (
+                        test_glyph_index > 0 &&
+                        (
+                            text_glyph->break_opportunity == current_word_break_strategy ||
+                            test_glyph_index == text_run->glyph_count - 1
+                        )
+                    ) {
+                        last_breakable_index = test_glyph_index;
+                        last_valid_graphical_length = current_graphical_length;
+                    }
+
+                    current_graphical_length += text_glyph->x_advance;
+
+                    if (current_graphical_length >= width - x) {
+                        break;
+                    }
+                }
+
+                if (current_word_break_strategy == WBO_SOFT_BREAK) {
+                    current_word_break_strategy = WBO_HYPHEN_BREAK;
+                } else if (
+                    current_word_break_strategy == WBO_HYPHEN_BREAK &&
+                    last_valid_graphical_length == 0
+                ) {
+                    if (test_glyph_index == 0) {
+                        break;
+                    }
+
+                    return status = ERR;
+                }
+            }
+
+            if (last_breakable_index > 0) {
+                if (completed_first_fragment) {
+                    TextRenderingFragment* new_fragment = malloc(sizeof(TextRenderingFragment));
+
+                    if (!new_fragment) {
+                        return status = ERR_MEMORY;
+                    }
+
+                    current_fragment->next = new_fragment;
+
+                    current_fragment = new_fragment;
+                } else {
+                    completed_first_fragment = true;
+                }
+
+                *current_fragment = (TextRenderingFragment) {
+                    .text_run_index = i,
+                    .glyph_start = current_glyph_index,
+                    .glyph_count = last_breakable_index - current_glyph_index,
+                    .graphical_length = last_valid_graphical_length,
+                    .next = NULL
+                };
+
+                current_glyph_index = last_breakable_index;
+            }
+
+            if (last_breakable_index == text_run->glyph_count - 1) {
+                x += last_valid_graphical_length;
+            } else {
+                x = geometry->bound_x;
+                lines++;
+            }
+        }
+    }
+
+    if (!completed_first_fragment) {
+        return status = ERR_ARG;
+    }
+
+    return OK;
+}
+
+void free_text_rendering_fragments(TextRenderingFragment* first_fragment) {
+    TextRenderingFragment* current_fragment = first_fragment->next;
+
+    while (current_fragment) {
+        TextRenderingFragment* next_fragment = current_fragment->next;
+
+        free(current_fragment);
+
+        current_fragment = next_fragment;
+    }
+
+    first_fragment->next = NULL;
 }

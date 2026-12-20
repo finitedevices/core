@@ -33,6 +33,9 @@ const char* status_tostr(Status status) {
         case ERR_OPEN:
             return "file access error";
 
+        case ERR_ARG:
+            return "invalid argument value";
+
         default:
             return "general error";
     }

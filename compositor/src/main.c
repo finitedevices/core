@@ -6,6 +6,9 @@
 #include "text.h"
 
 int main(int argc, char* argv[]) {
+    TextRuns text_runs = {0};
+    TextRenderingFragment first_fragment = {0};
+
     if (init_displays() < 0) {
         print_status("Cannot initialise displays");
 
@@ -45,34 +48,31 @@ int main(int argc, char* argv[]) {
         goto shutdown;
     }
 
-    TextRuns text_runs;
-
-    if (generate_text_runs(u"Hello, world! שלום, עולם! This is a test!", 41, style, &text_runs) < 0) {
+    if (generate_text_runs(u"Hello, world! Testing 123! שלום, עולם! This is a test!", 54, style, &text_runs) < 0) {
         print_status("Cannot get text runs");
 
         goto shutdown;
     }
 
     for (size_t i = 0; i < text_runs.count; i++) {
-        TextRun* run = &text_runs.runs[i];
+        TextRun* text_run = &text_runs.runs[i];
 
         printf(
-            "Text run %d: %d + %d, %s\n", i,
-            run->start,
-            run->length,
-            run->direction == TEXT_RTL ? "RTL" : "LTR"
+            "Text run %d: %d + %d, %s\n",
+            i,
+            text_run->start,
+            text_run->length,
+            text_run->direction == TEXT_RTL ? "RTL" : "LTR"
         );
 
-        TextGlyphs text_glyphs;
-
-        if (shape_text_run(&text_runs, i, &text_glyphs) < 0) {
+        if (shape_text_run(&text_runs, i) < 0) {
             print_status("Cannot shape text run");
 
             goto shutdown;
         }
 
-        for (size_t j = 0; j < text_glyphs.count; j++) {
-            TextGlyph* glyph = &text_glyphs.glyphs[j];
+        for (size_t j = 0; j < text_run->glyph_count; j++) {
+            TextGlyph* glyph = &text_run->glyphs[j];
 
             printf(
                 "%c[glyph %d: %04x (%d) %d %d + %d %d]",
@@ -88,15 +88,47 @@ int main(int argc, char* argv[]) {
         }
 
         printf("\n");
-
-        free_text_glyphs(&text_glyphs);
     }
 
-    free_text_runs(&text_runs);
+    TextRenderingGeometry geometry = {
+        .bound_x = 0,
+        .bound_y = 0,
+        .bound_width = 100 * 64,
+        .bound_height = 100 * 64,
+        .line_height = 20 * 64,
+        .direction = TEXT_LTR,
+        .initial_x = 0,
+        .initial_y = 0
+    };
+
+    if (wrap_text_runs(&text_runs, &geometry, &first_fragment) < 0) {
+        print_status("Cannot wrap text runs");
+
+        goto shutdown;
+    }
+
+    TextRenderingFragment* current_fragment = &first_fragment;
+    size_t fragment_i = 0;
+
+    while (current_fragment) {
+        printf("Fragment %d: run %d (%d + %d), width %d\n",
+            fragment_i++,
+            current_fragment->text_run_index,
+            current_fragment->glyph_start,
+            current_fragment->glyph_count,
+            current_fragment->graphical_length
+        );
+
+        current_fragment = current_fragment->next;
+    }
+
+    Bitmap display_bitmap;
+
+    create_display_bitmap(&displays[0], &display_bitmap);
 
     for (unsigned int y = 16; y < 32; y++) {
         for (unsigned int x = 16; x < 32; x++) {
-            set_pixel(&displays[0], x, y, WHITE);
+            set_pixel(&display_bitmap, x, y, WHITE);
         }
     }
 
@@ -116,6 +148,8 @@ int main(int argc, char* argv[]) {
 
     close_displays();
     deinit_text();
+    free_text_runs(&text_runs);
+    free_text_rendering_fragments(&first_fragment);
 
     return -status;
 }

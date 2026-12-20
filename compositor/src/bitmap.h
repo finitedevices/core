@@ -1,0 +1,15 @@
+#ifndef BITMAP_H_
+#define BITMAP_H_
+
+#include <stdint.h>
+
+typedef struct Bitmap {
+    unsigned int width;
+    unsigned int height;
+    uint32_t* data;
+} Bitmap;
+
+void set_pixel(Bitmap* bitmap, int x, int y, uint32_t value);
+void set_pixel_unsafe(Bitmap* bitmap, int x, int y, uint32_t value);
+
+#endif

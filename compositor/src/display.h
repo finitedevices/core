@@ -10,6 +10,7 @@
 #endif
 
 #include "status.h"
+#include "bitmap.h"
 
 #define BLACK 0x00000000
 #define WHITE 0x00FFFFFF
@@ -45,7 +46,6 @@ Status init_displays();
 void update_displays();
 void close_displays();
 
-void set_pixel(Display* display, unsigned int x, unsigned int y, uint32_t value);
-void set_pixel_unsafe(Display* display, unsigned int x, unsigned int y, uint32_t value);
+void create_display_bitmap(Display* display, Bitmap* bitmap);
 
 #endif

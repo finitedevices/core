@@ -41,23 +41,40 @@ typedef struct TextRuns {
 typedef struct TextRun {
     size_t start;
     size_t length;
-    TextDirection direction;
-} TextRun;
-
-typedef struct TextGlyphs {
     struct TextGlyph* glyphs;
-    size_t count;
-} TextGlyphs;
+    size_t glyph_count;
+    TextDirection direction;
+    int graphical_length;
+} TextRun;
 
 typedef struct TextGlyph {
     uint32_t index;
     size_t text_index;
-    int32_t x_offset;
-    int32_t y_offset;
-    int32_t x_advance;
-    int32_t y_advance;
+    int x_offset;
+    int y_offset;
+    int x_advance;
+    int y_advance;
     WordBreakOpportunity break_opportunity;
 } TextGlyph;
+
+typedef struct TextRenderingGeometry {
+    int bound_x;
+    int bound_y;
+    unsigned int bound_width;
+    unsigned int bound_height;
+    unsigned int line_height;
+    TextDirection direction;
+    int initial_x;
+    int initial_y;
+} TextRenderingGeometry;
+
+typedef struct TextRenderingFragment {
+    size_t text_run_index;
+    size_t glyph_start;
+    size_t glyph_count;
+    int graphical_length;
+    struct TextRenderingFragment* next;
+} TextRenderingFragment;
 
 extern FT_Library ft;
 extern bool text_initialised;
@@ -69,8 +86,9 @@ Status get_font_face(const char* path, FontFace* font);
 
 Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns* text_runs);
 void free_text_runs(TextRuns* text_runs);
+Status shape_text_run(TextRuns* text_runs, size_t index);
 
-Status shape_text_run(TextRuns* text_runs, size_t index, TextGlyphs* text_glyphs);
-void free_text_glyphs(TextGlyphs* text_glyphs);
+Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, TextRenderingFragment* first_fragment);
+void free_text_rendering_fragments(TextRenderingFragment* first_fragment);
 
 #endif
