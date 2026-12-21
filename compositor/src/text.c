@@ -42,7 +42,7 @@ Status get_font_face(const char* path, FontFace* font) {
     return OK;
 }
 
-Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns* text_runs) {
+Status generate_text_runs(const UChar* text, size_t length, TextStyle style, TextRuns* text_runs) {
     UErrorCode u_status = U_ZERO_ERROR;
     UBiDi* bidi = ubidi_open();
 
@@ -59,18 +59,23 @@ Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns*
     *text_runs = (TextRuns) {
         .runs = malloc(sizeof(TextRun) * run_count),
         .count = run_count,
-        .full_text = text,
-        .full_text_length = length,
-        .style = style
+        .full_text = malloc(sizeof(UChar) * length),
+        .full_text_length = length
     };
 
-    if (!text_runs->runs) {
+    if (!text_runs->runs || !text_runs->full_text) {
         ubidi_close(bidi);
 
+        free(text_runs->runs);
+        free(text_runs->full_text);
+
         text_runs->count = 0;
+        text_runs->full_text_length = 0;
 
         return status = ERR_MEMORY;
     }
+
+    memcpy(text_runs->full_text, text, sizeof(UChar) * length);
 
     int32_t logical_position = 0;
 
@@ -88,6 +93,7 @@ Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns*
         text_runs->runs[i] = (TextRun) {
             .start = logical_position,
             .length = logical_limit - logical_position,
+            .style = style,
             .glyphs = NULL,
             .glyph_count = 0,
             .direction = (embedding_level & 1) ? TEXT_RTL : TEXT_LTR,
@@ -102,6 +108,71 @@ Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns*
     return OK;
 }
 
+Status append_generated_text_runs(TextRuns* text_runs, TextRuns* additional_text_runs) {
+    size_t old_count = text_runs->count;
+    size_t new_count = text_runs->count + additional_text_runs->count;
+    TextRun* new_runs = realloc(text_runs->runs, sizeof(TextRun) * new_count);
+
+    if (!new_runs) {
+        return status = ERR_MEMORY;
+    }
+
+    text_runs->runs = new_runs;
+
+    size_t old_text_length = text_runs->full_text_length;
+    size_t new_text_length = text_runs->full_text_length + additional_text_runs->full_text_length;
+    UChar* new_full_text = realloc(text_runs->full_text, sizeof(UChar) * new_text_length);
+
+    if (!new_full_text) {
+        return status = ERR_MEMORY;
+    }
+
+    text_runs->count = new_count;
+    text_runs->full_text = new_full_text;
+    text_runs->full_text_length = new_text_length;
+
+    for (size_t i = 0; i < additional_text_runs->count; i++) {
+        text_runs->runs[old_count + i] = additional_text_runs->runs[i];
+        text_runs->runs[old_count + i].start += old_text_length;
+    }
+
+    memcpy(
+        text_runs->full_text + old_text_length,
+        additional_text_runs->full_text,
+        sizeof(UChar) * additional_text_runs->full_text_length
+    );
+
+    // Prevent double run ownership by clearing additional text runs
+
+    free(additional_text_runs->full_text);
+    free(additional_text_runs->runs);
+
+    *additional_text_runs = (TextRuns) {
+        .runs = NULL,
+        .count = 0,
+        .full_text = NULL,
+        .full_text_length = 0
+    };
+
+    return OK;
+}
+
+Status append_text_runs(const UChar* text, size_t length, TextStyle style, TextRuns* text_runs) {
+    TextRuns additional_text_runs;
+
+    if (generate_text_runs(text, length, style, &additional_text_runs) < 0) {
+        return status;
+    }
+
+    if (append_generated_text_runs(text_runs, &additional_text_runs) < 0) {
+        free_text_runs(&additional_text_runs);
+
+        return status;
+    }
+
+    return OK;
+}
+
 void free_text_runs(TextRuns* text_runs) {
     if (!text_runs) {
         return;
@@ -112,9 +183,14 @@ void free_text_runs(TextRuns* text_runs) {
     }
 
     free(text_runs->runs);
+    free(text_runs->full_text);
 
-    text_runs->runs = NULL;
-    text_runs->count = 0;
+    *text_runs = (TextRuns) {
+        .runs = NULL,
+        .count = 0,
+        .full_text = NULL,
+        .full_text_length = 0
+    };
 }
 
 Status shape_text_run(TextRuns* text_runs, size_t index) {
@@ -124,13 +200,9 @@ Status shape_text_run(TextRuns* text_runs, size_t index) {
 
     TextRun* text_run = &text_runs->runs[index];
 
-    FT_Set_Pixel_Sizes(
-        text_runs->style.font->ft_face,
-        text_runs->style.size,
-        text_runs->style.size
-    );
+    FT_Set_Pixel_Sizes(text_run->style.font->ft_face, 0, text_run->style.size);
 
-    hb_font_t* hb_font = hb_ft_font_create_referenced(text_runs->style.font->ft_face);
+    hb_font_t* hb_font = hb_ft_font_create_referenced(text_run->style.font->ft_face);
     hb_buffer_t* hb_buffer = hb_buffer_create();
     UErrorCode u_status = U_ZERO_ERROR;
     UBreakIterator* bi = ubrk_open(UBRK_LINE, NULL, text_runs->full_text, -1, &u_status);
@@ -221,6 +293,7 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
         TextRun* text_run = &text_runs->runs[i];
 
         size_t current_glyph_index = 0;
+        bool attempted_first_word_on_own_line = false;
 
         while (current_glyph_index < text_run->glyph_count) {
             size_t last_breakable_index = 0;
@@ -274,6 +347,24 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
                     }
                 }
 
+                /*
+                    If the first word in the new text run can't fit on the
+                    current line, try putting it on a new line. However, only do
+                    so if this isn't the first run we're wrapping, and if the
+                    word hasn't already been put on a new line and is still too
+                    long such that it requires hyphenation.
+                */
+                if (i > 0 && current_glyph_index == 0 && !attempted_first_word_on_own_line) {
+                    attempted_first_word_on_own_line = true;
+
+                    break;
+                }
+
+                /*
+                    Try splitting the text run by soft breaks to find the next
+                    word. If that doesn't work, split anywhere inside words
+                    where it is appropriate for there to be a hyphen.
+                */
                 if (current_word_break_strategy == WBO_SOFT_BREAK) {
                     current_word_break_strategy = WBO_HYPHEN_BREAK;
                 } else if (
@@ -347,7 +438,7 @@ void free_text_rendering_fragments(TextRenderingFragment* first_fragment) {
 
 Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_fragment, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode) {
     int x = geometry->initial_x;
-    int y = geometry->initial_y + geometry->line_height;
+    int y = geometry->initial_y;
     int x1 = geometry->bound_x;
     int y1 = geometry->bound_y;
     int x2 = x1 + geometry->bound_width;
@@ -364,78 +455,138 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
     }
 
     while (current_fragment) {
-        TextRun* text_run = &text_runs->runs[current_fragment->text_run_index];
+        TextRenderingFragment* forward_fragment = current_fragment;
+        int line_width = 0;
+        size_t fragments_on_line = 0;
+        unsigned int line_height = 0;
 
-        if (geometry->direction == TEXT_LTR && x + (current_fragment->graphical_length >> 6) >= x2) {
-            x = x1;
-            y += geometry->line_height;
-        }
-
-        if (geometry->direction == TEXT_RTL && x - (current_fragment->graphical_length >> 6) <= x1) {
-            x = x2;
-            y += geometry->line_height;
-        }
-
-        int fragment_x = x;
-
-        if (geometry->direction == TEXT_RTL) {
-            fragment_x -= current_fragment->graphical_length >> 6;
-        }
-
-        for (size_t i = 0; i < current_fragment->glyph_count; i++) {
-            size_t j = current_fragment->glyph_start + i;
-
-            if (j >= text_run->glyph_count) {
-                return status = ERR;
+        while (forward_fragment) {
+            if (line_width + (forward_fragment->graphical_length >> 6) >= x2) {
+                break;
             }
 
-            TextGlyph* glyph = &text_run->glyphs[j];
-            FT_Face ft_face = text_runs->style.font->ft_face;
+            TextRun* forward_text_run = &text_runs->runs[forward_fragment->text_run_index];
 
-            if (FT_Load_Glyph(ft_face, glyph->index, ft_load_target)) {
-                return status = ERR;
+            fragments_on_line++;
+            line_width += forward_fragment->graphical_length >> 6;
+
+            if (line_height < forward_text_run->style.size) {
+                line_height = forward_text_run->style.size;
             }
 
-            if (FT_Render_Glyph(ft_face->glyph, ft_render_mode)) {
-                return status = ERR;
-            }
-
-            FT_Bitmap* ft_bitmap = &ft_face->glyph->bitmap;
-            int offset_x = fragment_x + (glyph->x_offset >> 6) + ft_face->glyph->bitmap_left;
-            int offset_y = y + (glyph->y_offset >> 6) - ft_face->glyph->bitmap_top;
-
-            for (unsigned int fy = 0; fy < ft_bitmap->rows; fy++) {
-                uint8_t* row = ft_bitmap->buffer + (fy * ft_bitmap->pitch);
-
-                for (unsigned int fx = 0; fx < ft_bitmap->width; fx++) {
-                    uint32_t colour;
-
-                    if (render_mode == TEXT_RENDER_MONOCHROME) {
-                        uint8_t byte = row[fx >> 3];
-                        uint8_t pixel = (byte & (0x80 >> (fx & 7))) ? 1 : 0;
-
-                        colour = pixel ? BLACK : WHITE;
-                    } else {
-                        uint8_t level = 255 - row[fx];
-
-                        colour = 0xFF000000 | level | (level << 8) | (level << 16);
-                    }
-
-                    set_pixel(bitmap, offset_x + fx, offset_y + fy, colour);
-                }
-            }
-
-            fragment_x += glyph->x_advance >> 6;
+            forward_fragment = forward_fragment->next;
         }
 
         if (geometry->direction == TEXT_RTL) {
-            x -= current_fragment->graphical_length >> 6;
+            if (geometry->alignment == TEXT_MIDDLE) {
+                x = x1 + (geometry->bound_width / 2) + (line_width / 2);
+            } else if (geometry->alignment == TEXT_END) {
+                x = x1 + line_width;
+            } else {
+                x = x2;
+            }
         } else {
-            x += current_fragment->graphical_length >> 6;
+            if (geometry->alignment == TEXT_MIDDLE) {
+                x = x1 + (geometry->bound_width / 2) - (line_width / 2);
+            } else if (geometry->alignment == TEXT_END) {
+                x = x2 - line_width;
+            } else {
+                x = x1;
+            }
         }
 
-        current_fragment = current_fragment->next;
+        y += line_height;
+
+        for (size_t i = 0; i < fragments_on_line; i++) {
+            TextRun* text_run = &text_runs->runs[current_fragment->text_run_index];
+
+            int fragment_x = x;
+
+            if (geometry->direction == TEXT_RTL) {
+                fragment_x -= current_fragment->graphical_length >> 6;
+            }
+
+            for (size_t j = 0; j < current_fragment->glyph_count; j++) {
+                size_t k = current_fragment->glyph_start + j;
+
+                if (k >= text_run->glyph_count) {
+                    return status = ERR;
+                }
+
+                TextGlyph* glyph = &text_run->glyphs[k];
+                FT_Face ft_face = text_run->style.font->ft_face;
+
+                if (FT_Load_Glyph(ft_face, glyph->index, ft_load_target)) {
+                    return status = ERR;
+                }
+
+                if (FT_Render_Glyph(ft_face->glyph, ft_render_mode)) {
+                    return status = ERR;
+                }
+
+                FT_Bitmap* ft_bitmap = &ft_face->glyph->bitmap;
+                int offset_x = fragment_x + (glyph->x_offset >> 6) + ft_face->glyph->bitmap_left;
+                int offset_y = y + (glyph->y_offset >> 6) - ft_face->glyph->bitmap_top;
+
+                for (unsigned int fy = 0; fy < ft_bitmap->rows; fy++) {
+                    uint8_t* row = ft_bitmap->buffer + (fy * ft_bitmap->pitch);
+
+                    for (unsigned int fx = 0; fx < ft_bitmap->width; fx++) {
+                        uint32_t colour;
+
+                        if (render_mode == TEXT_RENDER_MONOCHROME) {
+                            uint8_t byte = row[fx >> 3];
+                            uint8_t pixel = (byte & (0x80 >> (fx & 7))) ? 1 : 0;
+
+                            colour = pixel ? BLACK : WHITE;
+                        } else {
+                            uint8_t level = 255 - row[fx];
+
+                            colour = 0xFF000000 | level | (level << 8) | (level << 16);
+                        }
+
+                        set_pixel(bitmap, offset_x + fx, offset_y + fy, colour);
+                    }
+                }
+
+                fragment_x += glyph->x_advance >> 6;
+            }
+
+            if (geometry->direction == TEXT_RTL) {
+                x -= current_fragment->graphical_length >> 6;
+            } else {
+                x += current_fragment->graphical_length >> 6;
+            }
+
+            current_fragment = current_fragment->next;
+        }
     }
+
+    return OK;
+}
+
+Status render_text_runs(TextRuns* text_runs, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode) {
+    TextRenderingFragment first_fragment = {0};
+
+    for (size_t i = 0; i < text_runs->count; i++) {
+        if (shape_text_run(text_runs, i) < 0) {
+            return status;
+        }
+    }
+
+    if (wrap_text_runs(text_runs, geometry, &first_fragment) < 0) {
+        free_text_rendering_fragments(&first_fragment);
+
+        return status;
+    }
+
+    if (render_text_fragments(text_runs, &first_fragment, bitmap, geometry, render_mode) < 0) {
+        free_text_rendering_fragments(&first_fragment);
+
+        return status;
+    }
+
+    free_text_rendering_fragments(&first_fragment);
 
     return OK;
 }

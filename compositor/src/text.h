@@ -16,6 +16,12 @@ typedef enum {
 } TextDirection;
 
 typedef enum {
+    TEXT_START,
+    TEXT_MIDDLE,
+    TEXT_END
+} TextAlignment;
+
+typedef enum {
     WBO_NONE,
     WBO_SOFT_BREAK,
     WBO_SOFT_BREAK_REQ_RESHAPE,
@@ -39,14 +45,14 @@ typedef struct TextStyle {
 typedef struct TextRuns {
     struct TextRun* runs;
     size_t count;
-    const UChar* full_text;
+    UChar* full_text;
     size_t full_text_length;
-    TextStyle style;
 } TextRuns;
 
 typedef struct TextRun {
     size_t start;
     size_t length;
+    TextStyle style;
     struct TextGlyph* glyphs;
     size_t glyph_count;
     TextDirection direction;
@@ -68,8 +74,8 @@ typedef struct TextRenderingGeometry {
     int bound_y;
     unsigned int bound_width;
     unsigned int bound_height;
-    unsigned int line_height;
     TextDirection direction;
+    TextAlignment alignment;
     int initial_x;
     int initial_y;
 } TextRenderingGeometry;
@@ -90,12 +96,16 @@ void deinit_text();
 
 Status get_font_face(const char* path, FontFace* font);
 
-Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns* text_runs);
+Status generate_text_runs(const UChar* text, size_t length, TextStyle style, TextRuns* text_runs);
+Status append_generated_text_runs(TextRuns* text_runs, TextRuns* additional_text_runs);
+Status append_text_runs(const UChar* text, size_t length, TextStyle style, TextRuns* text_runs);
 void free_text_runs(TextRuns* text_runs);
 Status shape_text_run(TextRuns* text_runs, size_t index);
 
 Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, TextRenderingFragment* first_fragment);
 void free_text_rendering_fragments(TextRenderingFragment* first_fragment);
+
 Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_fragment, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode);
+Status render_text_runs(TextRuns* text_runs, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode);
 
 #endif

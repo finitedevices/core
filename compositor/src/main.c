@@ -7,7 +7,6 @@
 
 int main(int argc, char* argv[]) {
     TextRuns text_runs = {0};
-    TextRenderingFragment first_fragment = {0};
 
     if (init_displays() < 0) {
         print_status("Cannot initialise displays");
@@ -44,8 +43,21 @@ int main(int argc, char* argv[]) {
         .size = 20
     };
 
+    TextStyle bold_style = {
+        .font = malloc(sizeof(FontFace)),
+        .size = 30
+    };
+
     if (!style.font) {
         fprintf(stderr, "Cannot reserve space for font face\n");
+
+        status = ERR_MEMORY;
+
+        goto shutdown;
+    }
+
+    if (!bold_style.font) {
+        fprintf(stderr, "Cannot reserve space for bold font face\n");
 
         status = ERR_MEMORY;
 
@@ -58,84 +70,45 @@ int main(int argc, char* argv[]) {
         goto shutdown;
     }
 
-    if (generate_text_runs(u"Hello, world! Testing! مرحباً بالعالم! تجربة! This is a test of mixed-direction text! זהו מבחן של טקסט בעל כיווניות מעורבת!", 123, style, &text_runs) < 0) {
+    if (get_font_face("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", bold_style.font) < 0) {
+        print_status("Cannot open bold font face");
+
+        goto shutdown;
+    }
+
+    if (generate_text_runs(u"Hello, world! Welcome to the Finite CORE compositing demo! مرحباً بالعالم! تجربة! This is a ", 92, style, &text_runs) < 0) {
         print_status("Cannot get text runs");
 
         goto shutdown;
     }
 
-    for (size_t i = 0; i < text_runs.count; i++) {
-        TextRun* text_run = &text_runs.runs[i];
+    if (append_text_runs(u"very big and exciting", 21, bold_style, &text_runs) < 0) {
+        print_status("Cannot append text runs");
 
-        printf(
-            "Text run %d: %d + %d, %s\n",
-            i,
-            text_run->start,
-            text_run->length,
-            text_run->direction == TEXT_RTL ? "RTL" : "LTR"
-        );
+        goto shutdown;
+    }
 
-        if (shape_text_run(&text_runs, i) < 0) {
-            print_status("Cannot shape text run");
+    if (append_text_runs(u" test of mixed-direction text! זהו מבחן של טקסט בעל כיווניות מעורבת!", 68, style, &text_runs) < 0) {
+        print_status("Cannot append text runs");
 
-            goto shutdown;
-        }
-
-        for (size_t j = 0; j < text_run->glyph_count; j++) {
-            TextGlyph* glyph = &text_run->glyphs[j];
-
-            printf(
-                "%c[glyph %d: %04x (%d) %d %d + %d %d]",
-                glyph->break_opportunity == WBO_SOFT_BREAK ? ':' : ' ',
-                j,
-                text_runs.full_text[glyph->text_index],
-                glyph->index,
-                glyph->x_offset,
-                glyph->y_offset,
-                glyph->x_advance,
-                glyph->y_advance
-            );
-        }
-
-        printf("\n");
+        goto shutdown;
     }
 
     TextRenderingGeometry geometry = {
-        .bound_x = 0,
-        .bound_y = 0,
-        .bound_width = 200,
-        .bound_height = 200,
-        .line_height = 24,
+        .bound_x = 16,
+        .bound_y = 16,
+        .bound_width = displays[0].width - 32,
+        .bound_height = displays[0].height - 32,
         .direction = TEXT_LTR,
-        .initial_x = 0,
-        .initial_y = 0
+        .alignment = TEXT_MIDDLE,
+        .initial_x = 16,
+        .initial_y = 16
     };
 
-    if (wrap_text_runs(&text_runs, &geometry, &first_fragment) < 0) {
-        print_status("Cannot wrap text runs");
-
-        goto shutdown;
-    }
-
-    if (render_text_fragments(&text_runs, &first_fragment, &display_bitmap, &geometry, TEXT_RENDER_MONOCHROME) < 0) {
+    if (render_text_runs(&text_runs, &display_bitmap, &geometry, TEXT_RENDER_MONOCHROME) < 0) {
         print_status("Cannot render text");
 
         goto shutdown;
-    }
-
-    TextRenderingFragment* current_fragment = &first_fragment;
-    size_t fragment_i = 0;
-
-    while (current_fragment) {
-        printf("Fragment %d: run %d (%d + %d), width %d\n",
-            fragment_i++,
-            current_fragment->text_run_index,
-            current_fragment->glyph_start,
-            current_fragment->glyph_count,
-            current_fragment->graphical_length
-        );
-
-        current_fragment = current_fragment->next;
     }
 
     Event event;
@@ -155,7 +128,6 @@ int main(int argc, char* argv[]) {
     close_displays();
     deinit_text();
     free_text_runs(&text_runs);
-    free_text_rendering_fragments(&first_fragment);
 
     return -status;
 }
