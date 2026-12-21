@@ -477,6 +477,10 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
             forward_fragment = forward_fragment->next;
         }
 
+        if (fragments_on_line == 0) {
+            return status = ERR;
+        }
+
         if (geometry->direction == TEXT_RTL) {
             if (geometry->alignment == TEXT_MIDDLE) {
                 x = x1 + (geometry->bound_width / 2) + (line_width / 2);
