@@ -52,13 +52,13 @@ int main(int argc, char* argv[]) {
         goto shutdown;
     }
 
-    if (get_font_face("/usr/share/fonts/truetype/arimo/Arimo-VariableFont_wght.ttf", style.font) < 0) {
+    if (get_font_face("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", style.font) < 0) {
         print_status("Cannot open font face");
 
         goto shutdown;
     }
 
-    if (generate_text_runs(u"Hello, world! Testing! שלום, עולם! This is a test of mixed-direction text! בודק טקסט כלשהו!", 91, style, &text_runs) < 0) {
+    if (generate_text_runs(u"Hello, world! Testing! مرحباً بالعالم! تجربة! This is a test of mixed-direction text! זהו מבחן של טקסט בעל כיווניות מעורבת!", 123, style, &text_runs) < 0) {
         print_status("Cannot get text runs");
 
         goto shutdown;

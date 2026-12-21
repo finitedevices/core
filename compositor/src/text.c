@@ -72,20 +72,29 @@ Status generate_text_runs(UChar* text, size_t length, TextStyle style, TextRuns*
         return status = ERR_MEMORY;
     }
 
-    for (size_t i = 0; i < run_count; i++) {
-        int32_t start;
-        int32_t length;
+    int32_t logical_position = 0;
 
-        UBiDiDirection direction = ubidi_getVisualRun(bidi, i, &start, &length);
+    for (size_t i = 0; i < run_count; i++) {
+        int32_t logical_limit;
+        UBiDiLevel embedding_level;
+
+        ubidi_getLogicalRun(
+            bidi,
+            logical_position,
+            &logical_limit,
+            &embedding_level
+        );
 
         text_runs->runs[i] = (TextRun) {
-            .start = start,
-            .length = length,
+            .start = logical_position,
+            .length = logical_limit - logical_position,
             .glyphs = NULL,
             .glyph_count = 0,
-            .direction = direction == UBIDI_RTL ? TEXT_RTL : TEXT_LTR,
+            .direction = (embedding_level & 1) ? TEXT_RTL : TEXT_LTR,
             .graphical_length = 0
         };
+
+        logical_position = logical_limit;
     }
 
     ubidi_close(bidi);
@@ -227,11 +236,30 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
                 size_t test_glyph_index = current_glyph_index;
 
                 for (; test_glyph_index < text_run->glyph_count; test_glyph_index++) {
-                    TextGlyph* text_glyph = &text_run->glyphs[test_glyph_index];
+                    size_t logical_glyph_index = test_glyph_index;
 
-                    if (test_glyph_index > 0 && text_glyph->break_opportunity == current_word_break_strategy) {
+                    if (text_run->direction == TEXT_RTL) {
+                        logical_glyph_index = text_run->glyph_count - test_glyph_index - 1;
+                    }
+
+                    TextGlyph* text_glyph = &text_run->glyphs[logical_glyph_index];
+                    WordBreakOpportunity break_opportunity = text_glyph->break_opportunity;
+
+                    if (text_run->direction == TEXT_RTL) {
+                        if (logical_glyph_index > 0) {
+                            break_opportunity = text_run->glyphs[logical_glyph_index - 1].break_opportunity;
+                        } else {
+                            break_opportunity = WBO_NONE;
+                        }
+                    }
+
+                    if (test_glyph_index > 0 && break_opportunity == current_word_break_strategy) {
                         last_breakable_index = test_glyph_index;
                         last_valid_graphical_length = current_graphical_length;
+
+                        if (text_run->direction == TEXT_RTL && geometry->direction != TEXT_RTL) {
+                            last_breakable_index++;
+                        }
                     }
 
                     if (test_glyph_index == text_run->glyph_count - 1) {
@@ -270,9 +298,16 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
                 completed_first_fragment = true;
             }
 
+            size_t logical_glyph_index = current_glyph_index;
+
+            if (text_run->direction == TEXT_RTL) {
+                logical_glyph_index = text_run->glyph_count - current_glyph_index;
+                logical_glyph_index -= last_breakable_index - current_glyph_index;
+            }
+
             *current_fragment = (TextRenderingFragment) {
                 .text_run_index = i,
-                .glyph_start = current_glyph_index,
+                .glyph_start = logical_glyph_index,
                 .glyph_count = last_breakable_index - current_glyph_index,
                 .graphical_length = last_valid_graphical_length,
                 .next = NULL
@@ -366,7 +401,7 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
             }
 
             FT_Bitmap* ft_bitmap = &ft_face->glyph->bitmap;
-            int offset_x = fragment_x + (glyph->x_offset >> 6) - ft_face->glyph->bitmap_left;
+            int offset_x = fragment_x + (glyph->x_offset >> 6) + ft_face->glyph->bitmap_left;
             int offset_y = y + (glyph->y_offset >> 6) - ft_face->glyph->bitmap_top;
 
             for (unsigned int fy = 0; fy < ft_bitmap->rows; fy++) {

@@ -11,6 +11,7 @@ IMAGE_INSTALL:append = "\
     gfxtest \
     compositor \
     font-arimo \
+    font-dejavu \
     packagegroup-core-buildessential \
     libdrm-tests \
 "
