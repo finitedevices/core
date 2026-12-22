@@ -3,12 +3,15 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <limits.h>
 #include <unicode/ustring.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
 #include "status.h"
 #include "bitmap.h"
+
+#define TEXT_UNBOUNDED INT_MAX
 
 typedef enum {
     TEXT_LTR,
@@ -56,7 +59,7 @@ typedef struct TextRun {
     struct TextGlyph* glyphs;
     size_t glyph_count;
     TextDirection direction;
-    int graphical_length;
+    int measured_width;
 } TextRun;
 
 typedef struct TextGlyph {
@@ -78,13 +81,18 @@ typedef struct TextRenderingGeometry {
     TextAlignment alignment;
     int initial_x;
     int initial_y;
+    int measured_width;
+    int measured_height;
 } TextRenderingGeometry;
 
 typedef struct TextRenderingFragment {
     size_t text_run_index;
     size_t glyph_start;
     size_t glyph_count;
-    int graphical_length;
+    int measured_x;
+    int measured_y;
+    int measured_width;
+    int measured_height;
     struct TextRenderingFragment* next;
 } TextRenderingFragment;
 

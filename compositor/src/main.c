@@ -111,6 +111,8 @@ int main(int argc, char* argv[]) {
         goto shutdown;
     }
 
+    printf("Measured width %d height %d\n", geometry.measured_width, geometry.measured_height);
+
     Event event;
 
     while (true) {
