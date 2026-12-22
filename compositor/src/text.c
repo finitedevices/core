@@ -322,21 +322,9 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
                     TextGlyph* text_glyph = &text_run->glyphs[logical_glyph_index];
                     WordBreakOpportunity break_opportunity = text_glyph->break_opportunity;
 
-                    if (text_run->direction == TEXT_RTL) {
-                        if (logical_glyph_index > 0) {
-                            break_opportunity = text_run->glyphs[logical_glyph_index - 1].break_opportunity;
-                        } else {
-                            break_opportunity = WBO_NONE;
-                        }
-                    }
-
                     if (test_glyph_index > 0 && break_opportunity == current_word_break_strategy) {
                         last_breakable_index = test_glyph_index;
                         last_valid_width = current_width;
-
-                        if (text_run->direction == TEXT_RTL && geometry->direction != TEXT_RTL) {
-                            last_breakable_index++;
-                        }
                     }
 
                     if (test_glyph_index == text_run->glyph_count - 1) {
