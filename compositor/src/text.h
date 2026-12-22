@@ -11,7 +11,7 @@
 #include "status.h"
 #include "bitmap.h"
 
-#define TEXT_UNBOUNDED INT_MAX
+#define TEXT_UNBOUNDED (INT_MAX >> 6)
 
 typedef enum {
     TEXT_LTR,

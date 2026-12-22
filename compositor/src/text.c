@@ -287,6 +287,10 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
     TextRenderingFragment* current_fragment = first_fragment;
     bool completed_first_fragment = false;
 
+    if (width < 0) {
+        width = TEXT_UNBOUNDED;
+    }
+
     first_fragment->next = NULL;
 
     for (size_t i = 0; i < text_runs->count; i++) {
@@ -443,6 +447,14 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
     int y1 = geometry->bound_y;
     int x2 = x1 + geometry->bound_width;
     int y2 = y1 + geometry->bound_height;
+
+    if (x2 < x1) {
+        x2 = x1;
+    }
+
+    if (y2 < y1) {
+        y2 = y1;
+    }
 
     geometry->measured_width = 0;
     geometry->measured_height = 0;
