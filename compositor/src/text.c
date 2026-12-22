@@ -205,7 +205,7 @@ Status shape_text_run(TextRuns* text_runs, size_t index) {
     hb_font_t* hb_font = hb_ft_font_create_referenced(text_run->style.font->ft_face);
     hb_buffer_t* hb_buffer = hb_buffer_create();
     UErrorCode u_status = U_ZERO_ERROR;
-    UBreakIterator* bi = ubrk_open(UBRK_LINE, NULL, text_runs->full_text, -1, &u_status);
+    UBreakIterator* bi = ubrk_open(UBRK_LINE, NULL, text_runs->full_text, text_runs->full_text_length, &u_status);
 
     if (hb_font == hb_font_get_empty() || !hb_buffer_allocation_successful(hb_buffer) || U_FAILURE(u_status)) {
         hb_font_destroy(hb_font);
@@ -271,7 +271,7 @@ Status shape_text_run(TextRuns* text_runs, size_t index) {
             .break_opportunity = break_opportunity
         };
 
-        text_run->measured_width += hb_positions[i].x_advance;
+        text_run->measured_width += hb_positions[i].x_advance >> 6;
     }
 
     hb_font_destroy(hb_font);
@@ -404,7 +404,7 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
                 .text_run_index = i,
                 .glyph_start = logical_glyph_index,
                 .glyph_count = last_breakable_index - current_glyph_index,
-                .measured_width = last_valid_width,
+                .graphical_width = last_valid_width,
                 .next = NULL
             };
 
@@ -476,14 +476,14 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
         size_t fragments_on_line = 0;
 
         while (forward_fragment) {
-            if (line_width + (forward_fragment->measured_width >> 6) >= x2) {
+            if (line_width + (forward_fragment->graphical_width >> 6) >= x2) {
                 break;
             }
 
             TextRun* forward_text_run = &text_runs->runs[forward_fragment->text_run_index];
 
             fragments_on_line++;
-            line_width += forward_fragment->measured_width >> 6;
+            line_width += forward_fragment->graphical_width >> 6;
 
             if (forward_text_run->style.size > line_height) {
                 line_height = forward_text_run->style.size;
@@ -529,10 +529,10 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
         for (size_t i = 0; i < fragments_on_line; i++) {
             TextRun* text_run = &text_runs->runs[current_fragment->text_run_index];
 
-            int fragment_x = x;
+            int fragment_x = x << 6;
 
             if (geometry->direction == TEXT_RTL) {
-                fragment_x -= current_fragment->measured_width >> 6;
+                fragment_x -= current_fragment->graphical_width;
             }
 
             if (bitmap) {
@@ -555,7 +555,7 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
                     }
 
                     FT_Bitmap* ft_bitmap = &ft_face->glyph->bitmap;
-                    int offset_x = fragment_x + (glyph->x_offset >> 6) + ft_face->glyph->bitmap_left;
+                    int offset_x = (fragment_x >> 6) + (glyph->x_offset >> 6) + ft_face->glyph->bitmap_left;
                     int offset_y = y + (glyph->y_offset >> 6) - ft_face->glyph->bitmap_top;
 
                     for (unsigned int fy = 0; fy < ft_bitmap->rows; fy++) {
@@ -580,18 +580,19 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
                         }
                     }
 
-                    fragment_x += glyph->x_advance >> 6;
+                    fragment_x += glyph->x_advance;
                 }
             }
 
             current_fragment->measured_x = x;
             current_fragment->measured_y = y - line_height;
+            current_fragment->measured_width = current_fragment->graphical_width >> 6;
             current_fragment->measured_height = line_height;
 
             if (geometry->direction == TEXT_RTL) {
-                x -= current_fragment->measured_width >> 6;
+                x -= current_fragment->measured_width;
             } else {
-                x += current_fragment->measured_width >> 6;
+                x += current_fragment->measured_width;
             }
 
             current_fragment = current_fragment->next;

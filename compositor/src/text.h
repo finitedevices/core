@@ -89,6 +89,7 @@ typedef struct TextRenderingFragment {
     size_t text_run_index;
     size_t glyph_start;
     size_t glyph_count;
+    int graphical_width;
     int measured_x;
     int measured_y;
     int measured_width;
