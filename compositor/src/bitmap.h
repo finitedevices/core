@@ -15,4 +15,6 @@ typedef struct Bitmap {
 void set_pixel(Bitmap* bitmap, int x, int y, uint32_t value);
 void set_pixel_unsafe(Bitmap* bitmap, int x, int y, uint32_t value);
 
+void draw_rect(Bitmap* bitmap, int x, int y, int width, int height, uint32_t value);
+
 #endif

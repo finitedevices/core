@@ -301,8 +301,14 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
 
         while (current_glyph_index < text_run->glyph_count) {
             size_t last_breakable_index = 0;
+            UChar first_character = 0;
+            UChar last_breaking_character = 0;
             int last_valid_width = 0;
+            int previous_glyph_width = 0;
+            UChar previous_character = 0;
+            int last_breaking_glyph_width = 0;
             WordBreakOpportunity current_word_break_strategy = WBO_SOFT_BREAK;
+            bool fragment_split_to_new_line = true;
 
             while (last_valid_width == 0) {
                 if (text_run->glyph_count == 0) {
@@ -320,21 +326,34 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
                     }
 
                     TextGlyph* text_glyph = &text_run->glyphs[logical_glyph_index];
+                    UChar glyph_character = text_runs->full_text[text_glyph->text_index];
                     WordBreakOpportunity break_opportunity = text_glyph->break_opportunity;
+
+                    if (!first_character) {
+                        first_character = glyph_character;
+                    }
 
                     if (test_glyph_index > 0 && break_opportunity == current_word_break_strategy) {
                         last_breakable_index = test_glyph_index;
+                        last_breaking_glyph_width = previous_glyph_width;
+                        last_breaking_character = previous_character;
                         last_valid_width = current_width;
                     }
 
                     if (test_glyph_index == text_run->glyph_count - 1) {
                         last_breakable_index = text_run->glyph_count;
                         last_valid_width = current_width + text_glyph->x_advance;
+                        last_breaking_glyph_width = text_glyph->x_advance;
+                        last_breaking_character = glyph_character;
+                        fragment_split_to_new_line = false;
                     }
+
+                    previous_glyph_width = text_glyph->x_advance;
+                    previous_character = glyph_character;
 
                     current_width += text_glyph->x_advance;
 
-                    if (current_width >= width - x) {
+                    if (current_width + text_glyph->x_advance >= width - x) {
                         break;
                     }
                 }
@@ -382,17 +401,33 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
             }
 
             size_t logical_glyph_index = current_glyph_index;
+            size_t glyph_count = last_breakable_index - current_glyph_index;
 
             if (text_run->direction == TEXT_RTL) {
                 logical_glyph_index = text_run->glyph_count - current_glyph_index;
                 logical_glyph_index -= last_breakable_index - current_glyph_index;
             }
 
+            if (text_run->direction == TEXT_LTR) {
+                // Remove leading spaces at the start of lines
+                if (geometry->direction == TEXT_RTL && fragment_split_to_new_line && u_isUWhiteSpace(first_character)) {
+                    logical_glyph_index++;
+                    glyph_count--;
+                }
+
+                // Remove trailing spaces at the end of lines
+                if ((fragment_split_to_new_line || x == 0) && u_isUWhiteSpace(last_breaking_character)) {
+                    glyph_count--;
+                    last_valid_width -= last_breaking_glyph_width;
+                }
+            }
+
             *current_fragment = (TextRenderingFragment) {
                 .text_run_index = i,
                 .glyph_start = logical_glyph_index,
-                .glyph_count = last_breakable_index - current_glyph_index,
+                .glyph_count = glyph_count,
                 .graphical_width = last_valid_width,
+                .break_required = fragment_split_to_new_line,
                 .next = NULL
             };
 
@@ -414,6 +449,20 @@ Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, Text
     return OK;
 }
 
+Status generate_text_rendering_fragments(TextRuns* text_runs, TextRenderingGeometry* geometry, TextRenderingFragment* first_fragment) {
+    for (size_t i = 0; i < text_runs->count; i++) {
+        if (shape_text_run(text_runs, i) < 0) {
+            return status;
+        }
+    }
+
+    if (wrap_text_runs(text_runs, geometry, first_fragment) < 0) {
+        return status;
+    }
+
+    return OK;
+}
+
 void free_text_rendering_fragments(TextRenderingFragment* first_fragment) {
     TextRenderingFragment* current_fragment = first_fragment->next;
 
@@ -428,7 +477,7 @@ void free_text_rendering_fragments(TextRenderingFragment* first_fragment) {
     first_fragment->next = NULL;
 }
 
-Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_fragment, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode) {
+Status render_text_rendering_fragments(TextRuns* text_runs, TextRenderingFragment* first_fragment, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode) {
     int x = geometry->initial_x;
     int y = geometry->initial_y;
     int x1 = geometry->bound_x;
@@ -464,10 +513,6 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
         size_t fragments_on_line = 0;
 
         while (forward_fragment) {
-            if (line_width + (forward_fragment->graphical_width >> 6) >= x2) {
-                break;
-            }
-
             TextRun* forward_text_run = &text_runs->runs[forward_fragment->text_run_index];
 
             fragments_on_line++;
@@ -475,6 +520,10 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
 
             if (forward_text_run->style.size > line_height) {
                 line_height = forward_text_run->style.size;
+            }
+
+            if (forward_fragment->break_required) {
+                break;
             }
 
             forward_fragment = forward_fragment->next;
@@ -579,6 +628,8 @@ Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_f
 
             if (geometry->direction == TEXT_RTL) {
                 x -= current_fragment->measured_width;
+
+                current_fragment->measured_x -= current_fragment->measured_width;
             } else {
                 x += current_fragment->measured_width;
             }
@@ -605,7 +656,7 @@ Status render_text_runs(TextRuns* text_runs, Bitmap* bitmap, TextRenderingGeomet
         return status;
     }
 
-    if (render_text_fragments(text_runs, &first_fragment, bitmap, geometry, render_mode) < 0) {
+    if (render_text_rendering_fragments(text_runs, &first_fragment, bitmap, geometry, render_mode) < 0) {
         free_text_rendering_fragments(&first_fragment);
 
         return status;

@@ -5,8 +5,11 @@
 #include "event.h"
 #include "text.h"
 
+// #define TEXT_DEBUG
+
 int main(int argc, char* argv[]) {
     TextRuns text_runs = {0};
+    TextRenderingFragment first_fragment = {0};
 
     if (init_displays() < 0) {
         print_status("Cannot initialise displays");
@@ -32,11 +35,7 @@ int main(int argc, char* argv[]) {
 
     create_display_bitmap(&displays[0], &display_bitmap);
 
-    for (unsigned int y = 0; y < displays[0].height; y++) {
-        for (unsigned int x = 0; x < displays[0].width; x++) {
-            set_pixel(&display_bitmap, x, y, WHITE);
-        }
-    }
+    draw_rect(&display_bitmap, 0, 0, displays[0].width, displays[0].height, WHITE);
 
     TextStyle style = {
         .font = malloc(sizeof(FontFace)),
@@ -105,6 +104,64 @@ int main(int argc, char* argv[]) {
         .initial_y = 16
     };
 
+    #ifdef TEXT_DEBUG
+        draw_rect(
+            &display_bitmap,
+            geometry.bound_x - 1,
+            geometry.bound_y - 1,
+            geometry.bound_width + 2,
+            geometry.bound_height + 2,
+            BLACK
+        );
+
+        draw_rect(
+            &display_bitmap,
+            geometry.bound_x,
+            geometry.bound_y,
+            geometry.bound_width,
+            geometry.bound_height,
+            WHITE
+        );
+    #endif
+
+    if (generate_text_rendering_fragments(&text_runs, &geometry, &first_fragment) < 0) {
+        print_status("Cannot generate text rendering fragments");
+
+        goto shutdown;
+    }
+
+    #ifdef TEXT_DEBUG
+        if (render_text_rendering_fragments(&text_runs, &first_fragment, NULL, &geometry, TEXT_RENDER_MONOCHROME) < 0) {
+            print_status("Cannot measure text");
+
+            goto shutdown;
+        }
+
+        TextRenderingFragment* current_fragment = &first_fragment;
+
+        while (current_fragment) {
+            draw_rect(
+                &display_bitmap,
+                current_fragment->measured_x - 1,
+                current_fragment->measured_y - 1,
+                current_fragment->measured_width + 2,
+                current_fragment->measured_height + 2,
+                BLACK
+            );
+
+            draw_rect(
+                &display_bitmap,
+                current_fragment->measured_x,
+                current_fragment->measured_y,
+                current_fragment->measured_width,
+                current_fragment->measured_height,
+                WHITE
+            );
+
+            current_fragment = current_fragment->next;
+        }
+    #endif
+
     if (render_text_runs(&text_runs, &display_bitmap, &geometry, TEXT_RENDER_MONOCHROME) < 0) {
         print_status("Cannot render text");
 
@@ -130,6 +187,7 @@ int main(int argc, char* argv[]) {
     close_displays();
     deinit_text();
     free_text_runs(&text_runs);
+    free_text_rendering_fragments(&first_fragment);
 
     return -status;
 }

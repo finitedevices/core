@@ -90,6 +90,7 @@ typedef struct TextRenderingFragment {
     size_t glyph_start;
     size_t glyph_count;
     int graphical_width;
+    bool break_required;
     int measured_x;
     int measured_y;
     int measured_width;
@@ -112,9 +113,10 @@ void free_text_runs(TextRuns* text_runs);
 Status shape_text_run(TextRuns* text_runs, size_t index);
 
 Status wrap_text_runs(TextRuns* text_runs, TextRenderingGeometry* geometry, TextRenderingFragment* first_fragment);
+Status generate_text_rendering_fragments(TextRuns* text_runs, TextRenderingGeometry* geometry, TextRenderingFragment* first_fragment);
 void free_text_rendering_fragments(TextRenderingFragment* first_fragment);
 
-Status render_text_fragments(TextRuns* text_runs, TextRenderingFragment* first_fragment, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode);
+Status render_text_rendering_fragments(TextRuns* text_runs, TextRenderingFragment* first_fragment, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode);
 Status render_text_runs(TextRuns* text_runs, Bitmap* bitmap, TextRenderingGeometry* geometry, TextRenderMode render_mode);
 
 #endif
