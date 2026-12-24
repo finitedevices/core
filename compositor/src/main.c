@@ -5,7 +5,7 @@
 #include "event.h"
 #include "text.h"
 
-// #define TEXT_DEBUG
+#define TEXT_DEBUG
 
 int main(int argc, char* argv[]) {
     TextRuns text_runs = {0};
@@ -124,13 +124,13 @@ int main(int argc, char* argv[]) {
         );
     #endif
 
-    if (generate_text_rendering_fragments(&text_runs, &geometry, &first_fragment) < 0) {
-        print_status("Cannot generate text rendering fragments");
-
-        goto shutdown;
-    }
-
     #ifdef TEXT_DEBUG
+        if (generate_text_rendering_fragments(&text_runs, &geometry, &first_fragment) < 0) {
+            print_status("Cannot generate text rendering fragments");
+
+            goto shutdown;
+        }
+
         if (render_text_rendering_fragments(&text_runs, &first_fragment, NULL, &geometry, TEXT_RENDER_MONOCHROME) < 0) {
             print_status("Cannot measure text");
 
