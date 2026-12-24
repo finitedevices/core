@@ -5,7 +5,7 @@
 #include "event.h"
 #include "text.h"
 
-#define TEXT_DEBUG
+// #define TEXT_DEBUG
 
 int main(int argc, char* argv[]) {
     TextRuns text_runs = {0};
